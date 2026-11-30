@@ -60,10 +60,17 @@ android {
         // versionCode derivado do run do Actions (+1000) para o Obtainium sempre
         // ver um numero maior; build local cai no 1007.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000)) ?: 1007
-        // versionName em semver de verdade (0.5.<run>): "0.5-rib<N>" era um
-        // pre-release semver, que ordena ABAIXO de 0.5 e confunde ferramenta de
-        // update (Obtainium) e qualquer comparação de versão.
-        versionName = "0.5." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // versionName em semver de verdade: num build a partir de TAG, o nome tem de
+        // ser o da tag (v0.5.15 -> 0.5.15). Antes era sempre "0.5.<run>", então a
+        // release v0.5.13 continha um APK dizendo 0.5.14 e o Obtainium comparava a
+        // tag com a versão instalada, dava igual e não oferecia a atualização —
+        // correção publicada nunca chegava no aparelho. Sem tag (push na main,
+        // build local) continua "0.5.<run>".
+        val tagName = System.getenv("GITHUB_REF_NAME")
+            ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+            ?.removePrefix("v")
+            ?.takeIf { it.isNotBlank() }
+        versionName = tagName ?: ("0.5." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
