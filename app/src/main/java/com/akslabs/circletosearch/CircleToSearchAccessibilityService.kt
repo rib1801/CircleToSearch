@@ -683,13 +683,13 @@ class CircleToSearchAccessibilityService : AccessibilityService() {
                     // Status-bar strip: do NOT mimic the drag with a synthetic gesture
                     // (dispatchGesture is dropped when another gesture is running, and
                     // the shade would be flung instead of following the finger).
-                    // Open the shade directly, once, as soon as the finger clearly
-                    // moves down: left half = notifications, right half = quick settings.
+                    // Open the shade once, as soon as the finger clearly moves down, in the
+                    // partial state — same as a real swipe. A second swipe expands it fully.
                     if (!shadeOpenedThisGesture && dy > 0 && dy > Math.abs(dx) &&
                         dy > 2 * android.view.ViewConfiguration.get(this@CircleToSearchAccessibilityService).scaledTouchSlop
                     ) {
                         shadeOpenedThisGesture = true
-                        openShadeFromStatusBar(e1.rawX)
+                        openShadeFromStatusBar()
                     }
                     return true
                 }
@@ -737,7 +737,7 @@ class CircleToSearchAccessibilityService : AccessibilityService() {
                         (e2.rawY - e1.rawY) > Math.abs(e2.rawX - e1.rawX)
                     ) {
                         shadeOpenedThisGesture = true
-                        openShadeFromStatusBar(e1.rawX)
+                        openShadeFromStatusBar()
                     }
                     return true
                 }
@@ -770,30 +770,11 @@ class CircleToSearchAccessibilityService : AccessibilityService() {
                                  android.util.Log.d("CTS_Swipe", "Custom action assigned: $action")
                                  performAction(action, segment) 
                              } else {
-                                 // Smart Swipe Logic: Only apply for first overlay (index 0) when it's full width
-                                 val screenWidth = resources.displayMetrics.widthPixels
-                                 val isFirstOverlay = segmentIndex == 0
-                                 val isFullWidth = segment.width >= screenWidth
-                                 
-                                 android.util.Log.d("CTS_Swipe", "Smart swipe check - isFirstOverlay=$isFirstOverlay, isFullWidth=$isFullWidth (width=${segment.width}, screenWidth=$screenWidth)")
-                                 
-                                 if (isFirstOverlay && isFullWidth) {
-                                     // Smart logic: Check where user actually swiped (touch X position)
-                                     // Left half of screen = Notifications, Right half = Quick Settings
-                                     val touchX = e1.rawX
-                                     android.util.Log.d("CTS_Swipe", "Smart swipe active - touchX=$touchX, screenWidth/2=${screenWidth/2}")
-                                     if (touchX < (screenWidth / 2)) {
-                                         android.util.Log.d("CTS_Swipe", "Opening NOTIFICATIONS (left half)")
-                                         performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-                                     } else {
-                                         android.util.Log.d("CTS_Swipe", "Opening QUICK_SETTINGS (right half)")
-                                         performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-                                     }
-                                 } else {
-                                     // Default: Always open notification shade
-                                     android.util.Log.d("CTS_Swipe", "Default behavior - Opening NOTIFICATIONS")
-                                     performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-                                 }
+                                 // No custom action: behave like the system's own pull-down — open
+                                 // the PARTIAL panel (first QS row + notifications), never the fully
+                                 // expanded grid. The second swipe expands the rest.
+                                 android.util.Log.d("CTS_Swipe", "Opening NOTIFICATIONS (partial panel)")
+                                 openShadeFromStatusBar()
                              }
                              return true
                         } else {
@@ -999,12 +980,16 @@ class CircleToSearchAccessibilityService : AccessibilityService() {
     // Temporarily makes the window untouchable, injects the tap, and (via
     // forwardPassthroughGesture) guarantees the window is restored even if the
     // dispatch fails — a missing restore would leave the overlay dead.
-    /** Left half of the screen opens notifications, right half quick settings. */
-    private fun openShadeFromStatusBar(touchX: Float) {
-        val half = resources.displayMetrics.widthPixels / 2
-        performGlobalAction(
-            if (touchX < half) GLOBAL_ACTION_NOTIFICATIONS else GLOBAL_ACTION_QUICK_SETTINGS
-        )
+    /**
+     * Status-bar strip drag: open the shade in the SAME state a real swipe from the status bar
+     * produces — the partial panel (first quick-settings row over the notifications). The second
+     * swipe, from then on handled by SystemUI itself, expands the full tile grid.
+     *
+     * GLOBAL_ACTION_QUICK_SETTINGS was the wrong primitive here: it jumps straight to the fully
+     * expanded panel, so one flick dumps every tile on screen and the two-stage pull is gone.
+     */
+    private fun openShadeFromStatusBar() {
+        performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
     }
 
     /**
